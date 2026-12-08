@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outfit Advisor</title>
+<meta name="claude:search" content="An outfit picker that asks questions about the event, dress code, setting, weather, style, colors and cut, then suggests three complete outfits with items, colors and reasons. Good for weddings, interviews, dates, galas, funerals and everyday plans. Also called a what-to-wear helper or personal stylist quiz.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Plan: a quiet paper-and-ink workspace. One deep green accent, one coral
+   highlight for the bold pick. Layout is a single centred column that
+   reads like a stylist's questionnaire, one question at a time. */
+:root {
+  --bg: #f4f2ee;
+  --surface: #ffffff;
+  --ink: #1c1e22;
+  --muted: #666a73;
+  --line: #e1ded7;
+  --accent: #2b5a4b;
+  --accent-ink: #ffffff;
+  --accent-soft: #e4ede8;
+  --highlight: #d86a4c;
+  --shadow: 0 1px 2px rgba(20, 22, 26, .05), 0 8px 24px rgba(20, 22, 26, .06);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14161a;
+    --surface: #1d2025;
+    --ink: #eceae5;
+    --muted: #9da2ab;
+    --line: #2f333b;
+    --accent: #8fc2ac;
+    --accent-ink: #10231c;
+    --accent-soft: #223029;
+    --highlight: #f0937a;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14161a;
+  --surface: #1d2025;
+  --ink: #eceae5;
+  --muted: #9da2ab;
+  --line: #2f333b;
+  --accent: #8fc2ac;
+  --accent-ink: #10231c;
+  --accent-soft: #223029;
+  --highlight: #f0937a;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.wrap { max-width: 720px; margin: 0 auto; padding: 32px 16px 56px; }
+header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
+.brand { font-family: "Bricolage Grotesque", "Manrope", sans-serif; font-weight: 700; font-size: 20px; letter-spacing: -.01em; }
+.brand span { color: var(--accent); }
+.restart { background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; }
+.restart:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 28px;
+}
+.progress { height: 4px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.progress > div { height: 100%; background: var(--accent); transition: width .3s ease; }
+.step-count { margin: 10px 0 18px; color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+h1, h2 { font-family: "Bricolage Grotesque", "Manrope", sans-serif; letter-spacing: -.015em; text-wrap: balance; }
+h2 { font-size: clamp(22px, 4vw, 28px); line-height: 1.2; margin: 0 0 8px; }
+.hint { color: var(--muted); margin: 0 0 20px; font-size: 15px; }
+
+.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 20px; }
+.opt {
+  font: inherit; font-weight: 600; text-align: left;
+  padding: 14px 16px; border-radius: 12px;
+  background: var(--bg); color: var(--ink);
+  border: 1px solid var(--line); cursor: pointer;
+  transition: border-color .15s, background .15s, transform .05s;
+}
+.opt:hover { border-color: var(--accent); background: var(--accent-soft); }
+.opt:active { transform: scale(.99); }
+.opt small { display: block; font-weight: 500; color: var(--muted); font-size: 13px; margin-top: 2px; }
+
+form.text { margin-top: 20px; display: grid; gap: 12px; }
+input[type="text"] {
+  font: inherit; width: 100%; padding: 14px 16px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+}
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.primary, .ghost, .copy {
+  font: inherit; font-weight: 600; font-size: 15px;
+  padding: 11px 18px; border-radius: 999px; cursor: pointer; border: 1px solid transparent;
+}
+.primary { background: var(--accent); color: var(--accent-ink); }
+.primary:hover { filter: brightness(1.06); }
+.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.ghost:hover { border-color: var(--accent); }
+.copy { background: transparent; color: var(--accent); border-color: var(--accent); font-size: 14px; padding: 8px 14px; }
+.nav { margin-top: 24px; display: flex; justify-content: space-between; align-items: center; min-height: 40px; }
+.error { color: var(--highlight); font-size: 14px; margin: 0; }
+
+.summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.summary li { background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 13px; color: var(--muted); }
+.summary strong { color: var(--ink); font-weight: 600; }
+
+.results { display: grid; gap: 18px; margin-top: 22px; }
+.outfit { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 24px; position: relative; }
+.outfit.bold { border-color: var(--highlight); }
+.tag { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); padding: 4px 10px; border-radius: 999px; }
+.outfit.bold .tag { color: var(--highlight); background: transparent; border: 1px solid var(--highlight); }
+.outfit h3 { font-family: "Bricolage Grotesque", "Manrope", sans-serif; font-size: 22px; margin: 12px 0 4px; letter-spacing: -.01em; }
+.blurb { color: var(--muted); margin: 0 0 16px; font-size: 15px; }
+.items { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
+.items li { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.items .label { color: var(--muted); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding-top: 2px; }
+.swatches { display: flex; gap: 10px; margin: 16px 0 4px; flex-wrap: wrap; }
+.sw { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.sw i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); display: inline-block; }
+.notes { margin: 14px 0 0; padding-left: 18px; color: var(--ink); font-size: 14px; display: grid; gap: 4px; }
+.notes li::marker { color: var(--accent); }
+.outfit .actions { margin-top: 16px; display: flex; justify-content: flex-end; }
+.footer-actions { margin-top: 22px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.intro { color: var(--muted); margin: 0; font-size: 15px; }
+.note-box { margin-top: 14px; font-size: 14px; color: var(--muted); }
+
+@media (max-width: 480px) {
+  .card { padding: 22px 18px; }
+  .items li { grid-template-columns: 1fr; gap: 2px; }
+  .outfit { padding: 20px 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">Outfit <span>Advisor</span></div>
+    <button class="restart" id="restart" type="button" hidden>Start over</button>
+  </header>
+  <main id="app"></main>
+</div>
+
+<script>
+/* ---------- Data ---------- */
+
+const PALETTES = {
+  neutrals: [{n:'charcoal',h:'#2e3036'},{n:'stone',h:'#cfc8b8'},{n:'ivory',h:'#f4f0e6'},{n:'camel',h:'#b08d5b'}],
+  earth:    [{n:'espresso',h:'#4a3728'},{n:'olive',h:'#7b8a4e'},{n:'rust',h:'#b5562f'},{n:'sand',h:'#e3d3b4'}],
+  jewel:    [{n:'navy',h:'#1c2f57'},{n:'burgundy',h:'#6b1e35'},{n:'emerald',h:'#1f6b57'},{n:'gold',h:'#c4a03a'}],
+  pastels:  [{n:'powder blue',h:'#c7d9ea'},{n:'blush',h:'#f1d3d0'},{n:'cream',h:'#f5efe2'},{n:'sage',h:'#b9c9b2'}],
+  brights:  [{n:'cobalt',h:'#2952c7'},{n:'tomato red',h:'#e0443a'},{n:'tangerine',h:'#f29a3d'},{n:'white',h:'#ffffff'}],
+  mono:     [{n:'black',h:'#141414'},{n:'white',h:'#fafafa'},{n:'silver grey',h:'#9a9ca2'},{n:'charcoal',h:'#3a3c42'}]
+};
+
+const VIBES = {
+  classic:    {label:'Classic',    sub:'Tailored and timeless',        mod:'tailored'},
+  minimal:    {label:'Minimal',    sub:'Clean lines, nothing extra',   mod:'clean'},
+  statement:  {label:'Statement',  sub:'Texture and a point of view',  mod:'textured'},
+  streetwear: {label:'Streetwear', sub:'Relaxed, oversized, easy',     mod:'oversized'},
+  romantic:   {label:'Romantic',   sub:'Soft, flowing, a little dreamy', mod:'soft'},
+  edgy:       {label:'Edgy',       sub:'Dark, sharp, a bit rebellious', mod:'sleek'}
+};
+
+// Five dress-code levels. Each slot has a neutral wording and optional
+// masc / femme wordings. {c1} {c2} {c3} are colour roles, {v} is the vibe word.
+const LEVELS = {
+  1: {name:'Casual',
+      top:{neutral:'{c1} {v} crew-neck tee', femme:'{c1} {v} ribbed tee'},
+      bottom:{neutral:'{c2} relaxed jeans or chinos', masc:'{c2} straight-leg jeans or chinos', femme:'{c2} high-rise jeans or a midi skirt'},
+      shoes:{neutral:'clean white or {c3} sneakers'},
+      layer:{neutral:'{c3} overshirt or denim jacket'},
+      acc:{neutral:'a simple watch or small necklace'}},
+  2: {name:'Smart casual',
+      top:{masc:'{c1} oxford shirt, sleeves rolled', femme:'{c1} {v} blouse', neutral:'{c1} {v} knit top'},
+      bottom:{masc:'{c2} tailored chinos', femme:'{c2} tailored trousers or a midi skirt', neutral:'{c2} tailored trousers'},
+      shoes:{neutral:'suede loafers or ankle boots in {c3}'},
+      layer:{neutral:'unstructured {c2} blazer'},
+      acc:{neutral:'a leather belt and a slim watch'}},
+  3: {name:'Business',
+      top:{masc:'{c1} dress shirt', femme:'{c1} structured blouse', neutral:'{c1} fitted button-down'},
+      bottom:{neutral:'{c2} wool trousers', femme:'{c2} pencil skirt or wool trousers'},
+      shoes:{masc:'polished black oxfords', femme:'black pointed-toe pumps', neutral:'polished black oxfords'},
+      layer:{neutral:'matching {c2} suit jacket'},
+      acc:{neutral:'a structured leather tote or briefcase'}},
+  4: {name:'Cocktail',
+      top:{masc:'{c1} dress shirt with a fine-knit vest', femme:'{c1} satin cocktail top', neutral:'{c1} sleek evening top'},
+      bottom:{masc:'{c2} tailored suit trousers', femme:'{c2} midi cocktail skirt', neutral:'{c2} tailored evening trousers'},
+      shoes:{masc:'polished dark leather oxfords', femme:'heeled sandals or block-heel pumps in {c3}', neutral:'polished dark leather shoes'},
+      layer:{neutral:'tailored {c2} blazer'},
+      acc:{masc:'pocket square and leather watch', femme:'statement earrings and a small clutch', neutral:'a slim watch and clean jewellery'}},
+  5: {name:'Black tie',
+      top:{masc:'white pleated tuxedo shirt', femme:'{c1} evening blouse or bodice', neutral:'{c1} tuxedo-style shirt'},
+      bottom:{masc:'black tuxedo trousers with a satin stripe', femme:'floor-length {c2} gown or skirt', neutral:'black tuxedo trousers'},
+      shoes:{masc:'patent black oxfords', femme:'metallic strappy heels', neutral:'patent black oxfords'},
+      layer:{masc:'black dinner jacket', femme:'{c3} evening wrap', neutral:'black dinner jacket'},
+      acc:{masc:'bow tie, cufflinks and pocket square', femme:'drop earrings and a clutch', neutral:'bow tie or slim tie and cufflinks'}}
+};
+
+const EVENTS = {
+  wedding:    {label:'Wedding guest', level:4, note:'Skip white, ivory and cream, which belong to the couple. Taupe stands in for them.'},
+  interview:  {label:'Job interview', note:'Keep it understated so the conversation stays the focus.'},
+  date:       {label:'First date', level:2, note:'Wear the piece you feel best in. Confidence reads more than the label.'},
+  dinner:     {label:'Dinner party', level:2, note:"Dress one notch above the host's usual style."},
+  office:     {label:'Office day', level:2, note:'Pick something you can wear from morning meetings to the commute home.'},
+  concert:    {label:'Concert or festival', level:1, note:'Shoes you can stand in for hours matter more than the look.'},
+  gala:       {label:'Gala or black-tie event', level:5, note:'Check the invitation for the exact dress code before you commit.'},
+  funeral:    {label:'Funeral or memorial', level:3, palette:'mono', note:'Keep it dark and quiet. The focus belongs to the family.'},
+  graduation: {label:'Graduation', level:2, note:'Check the forecast for outdoor ceremonies and stay comfortable in the sun.'},
+  brunch:     {label:'Brunch', level:1, note:'Relaxed but put together. Brunch often means photos.'},
+  hike:       {label:'Hike or outdoor day', level:1, note:'Fabrics that wick sweat and shoes with grip matter more than the look.'},
+  other:      {label:'Something else', level:2, note:'You know the venue best. Adjust if the crowd is more formal or more relaxed.'}
+};
+
+const INDUSTRY_LEVEL = {finance:3, corporate:3, tech:2, creative:2, other:2};
+
+/* ---------- Questions ----------
+   Order matters. A step with visible() false is skipped, so the questions
+   adapt to earlier answers. */
+const ORDER = ['event','other','industry','dress','setting','time','walking','weather','vibe','palette','fit','standout','owned'];
+
+const choice = (opts) => opts.map(([value,label,sub]) => ({value, label, sub}));
+
+const STEPS = {
+  event: {
+    type:'choice', q:'What are you dressing for?',
+    options: Object.entries(EVENTS).map(([value,e]) => ({value, label:e.label}))
+  },
+  other: {
+    type:'text', q:'What is the event?', hint:'Give it a name so the advice fits it.',
+    placeholder:'e.g. rooftop launch party', visible:a => a.event === 'other'
+  },
+  industry: {
+    type:'choice', q:'What industry is the interview in?',
+    hint:'Industries set the bar for how formal to go.',
+    visible:a => a.event === 'interview',
+    options: choice([['finance','Finance, law or consulting'],['corporate','Corporate or government'],['tech','Tech or startup'],['creative','Creative or media'],['other','Retail, health or other']])
+  },
+  dress: {
+    type:'choice', q:'What is the dress code?',
+    visible:a => a.event !== 'interview',
+    options: choice([['1','Casual'],['2','Smart casual'],['3','Business'],['4','Cocktail'],['5','Black tie'],['auto','Not sure, use the usual for this']])
+  },
+  setting: {
+    type:'choice', q:'Where will most of it happen?',
+    options: choice([['indoor','Indoors'],['outdoor','Outdoors'],['mixed','Both']])
+  },
+  time: {
+    type:'choice', q:'What time of day is it?',
+    options: choice([['day','Daytime'],['evening','Evening']])
+  },
+  walking: {
+    type:'choice', q:'How much of it will you spend on your feet?',
+    hint:'Outdoor and mixed events often mean more walking.',
+    visible:a => a.setting && a.setting !== 'indoor',
+    options: choice([['seated','Mostly seated'],['some','Some walking'],['lots','Lots of walking or standing']])
+  },
+  weather: {
+    type:'choice', q:"What's the weather like?",
+    options: choice([['hot','Hot (above 25°C / 77°F)'],['mild','Mild (15–25°C / 60–77°F)'],['cool','Cool (5–15°C / 40–60°F)'],['cold','Cold (below 5°C / 40°F)'],['rain','Rainy']])
+  },
+  vibe: {
+    type:'choice', q:'Which vibe do you lean toward?',
+    options: Object.entries(VIBES).map(([value,v]) => ({value, label:v.label, sub:v.sub}))
+  },
+  palette: {
+    type:'choice', q:'Which colours do you reach for?',
+    options: choice([['neutrals','Neutrals'],['earth','Earth tones'],['jewel','Jewel tones'],['pastels','Pastels'],['brights','Bright colours'],['mono','Black and white']])
+  },
+  fit: {
+    type:'choice', q:'Which cuts do you usually wear?',
+    options: choice([['masc',"Men's cuts"],['femme',"Women's cuts"],['neutral','Unisex or no preference']])
+  },
+  standout: {
+    type:'choice', q:'How do you want to come across?',
+    options: choice([['blend','Blend in'],['balanced','Balanced'],['stand','Stand out']])
+  },
+  owned: {
+    type:'text', optional:true, q:'Is there a piece you already own that you want to wear?',
+    hint:'Optional. We will build the outfits around it.',
+    placeholder:'e.g. my green wool coat'
+  }
+};
+
+/* ---------- State ---------- */
+
+const KEY = 'outfit-advisor-last-answers';
+const app = document.getElementById('app');
+const restartBtn = document.getElementById('restart');
+let answers = {};
+let history = [];
+let current = 'event';
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+const visible = id => !STEPS[id].visible || STEPS[id].visible(answers);
+
+function nextAfter(id) {
+  for (let i = ORDER.indexOf(id) + 1; i < ORDER.length; i++) {
+    if (visible(ORDER[i])) return ORDER[i];
+  }
+  return null;
+}
+
+function answer(value) {
+  answers[current] = value;
+  history.push(current);
+  const nxt = nextAfter(current);
+  if (nxt) { current = nxt; render(); }
+  else showResults();
+}
+
+function goBack() {
+  if (!history.length) return;
+  current = history.pop();
+  render();
+}
+
+function startOver() {
+  answers = {}; history = []; current = 'event';
+  render();
+}
+
+/* ---------- Rendering: questions ---------- */
+
+function render() {
+  restartBtn.hidden = history.length === 0 && current === 'event';
+  const step = STEPS[current];
+  const path = ORDER.filter(visible);
+  const total = path.length;
+  const pos = history.length + 1;
+
+  let body = '';
+  if (step.type === 'choice') {
+    body = `<div class="options">${step.options.map(o =>
+      `<button type="button" class="opt" data-value="${esc(o.value)}">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`
+    ).join('')}</div>`;
+    if (current === 'event' && hasSaved()) {
+      body += `<div class="note-box"><button type="button" class="ghost" data-action="last">Reuse my last answers</button></div>`;
+    }
+  } else {
+    body = `<form class="text" id="textForm">
+      <input type="text" id="textIn" placeholder="${esc(step.placeholder || '')}" autocomplete="off" aria-label="${esc(step.q)}">
+      <p class="error" id="textErr" hidden></p>
+      <div class="row">
+        <button type="submit" class="primary">Continue</button>
+        ${step.optional ? '<button type="button" class="ghost" data-action="skip">Skip</button>' : ''}
+      </div>
+    </form>`;
+  }
+
+  app.innerHTML = `
+    <section class="card" aria-live="polite">
+      <div class="progress" aria-hidden="true"><div style="width:${Math.round(pos / total * 100)}%"></div></div>
+      <p class="step-count">Question ${pos} of ${total}</p>
+      <h2 tabindex="-1" id="q">${esc(step.q)}</h2>
+      ${step.hint ? `<p class="hint">${esc(step.hint)}</p>` : ''}
+      ${body}
+      <div class="nav">${history.length ? '<button type="button" class="ghost" data-action="back">Back</button>' : '<span></span>'}</div>
+    </section>`;
+
+  const input = document.getElementById('textIn');
+  if (input) input.focus(); else document.getElementById('q').focus();
+}
+
+/* ---------- Outfit engine ---------- */
+
+function hasSaved() {
+  try { return !!localStorage.getItem(KEY); } catch (e) { return false; }
+}
+
+function resolveLevel(a) {
+  if (a.event === 'interview') return INDUSTRY_LEVEL[a.industry] || 2;
+  if (a.dress && a.dress !== 'auto') return +a.dress;
+  return (EVENTS[a.event] || EVENTS.other).level;
+}
+
+function buildOutfit(a, role) {
+  const ev = EVENTS[a.event] || EVENTS.other;
+  const lvl = resolveLevel(a);
+  const L = LEVELS[lvl];
+  const fit = a.fit || 'neutral';
+  const weather = a.weather || 'mild';
+  const setting = a.setting || 'indoor';
+  const walking = a.walking || 'some';
+  const time = a.time || 'day';
+
+  const vibeKey = role === 'bold' ? 'statement' : role === 'safe' ? 'classic' : (a.vibe || 'classic');
+  const mod = VIBES[vibeKey].mod;
+
+  const palKey = ev.palette || (role === 'safe' ? 'neutrals' : (a.palette || 'neutrals'));
+  let pal = PALETTES[palKey].map(c => ({...c}));
+  if (a.event === 'wedding') {
+    pal = pal.map(c => /white|ivory|cream/.test(c.n) ? {n:'taupe', h:'#8c7b6b'} : c);
+  }
+  const [c1, c2, c3] = role === 'bold' ? [pal[3], pal[0], pal[1]] : [pal[0], pal[1], pal[2]];
+
+  const fill = s => s.replace(/\{c1\}/g, c1.n).replace(/\{c2\}/g, c2.n).replace(/\{c3\}/g, c3.n).replace(/\{v\}/g, mod);
+  const pick = slot => fill(L[slot][fit] || L[slot].neutral);
+
+  let top = pick('top');
+  let bottom = pick('bottom');
+  let shoes = pick('shoes');
+  let layer = pick('layer');
+  let acc = pick('acc');
+  const notes = [];
+
+  // Setting and walking
+  if (setting !== 'indoor') {
+    notes.push(setting === 'outdoor'
+      ? 'Breathable fabrics and layers you can take off suit a day outside.'
+      : 'Layers you can add or drop between indoor and outdoor spaces.');
+  }
+  if (walking === 'lots') {
+    shoes = lvl >= 3 ? `supportive dress shoes or block heels in ${c3.n}` : `comfortable leather sneakers or flats in ${c3.n}`;
+    notes.push('Shoes you can stand in for hours.');
+  }
+
+  // Weather
+  if (weather === 'hot') {
+    if (lvl >= 4) notes.push('Lightweight, breathable fabric keeps the jacket bearable.');
+    else { layer = null; notes.push('No layer in the heat. Linen or cotton keeps you cool.'); }
+  } else if (weather === 'mild') {
+    notes.push('The layer comes off easily if the evening cools down.');
+  } else if (weather === 'cool') {
+    notes.push('The layer adds warmth without bulk.');
+  } else if (weather === 'cold') {
+    layer = `warm ${c3.n} wool overcoat`;
+    acc += ', plus a scarf and gloves';
+    notes.push('A warm coat and accessories handle the cold.');
+  } else if (weather === 'rain') {
+    layer = `water-resistant ${c3.n} jacket`;
+    shoes = `water-resistant shoes in ${c3.n}`;
+    notes.push('Water-resistant layers and shoes, and bring an umbrella.');
+  }
+
+  // Standing out
+  if (role === 'bold') {
+    acc = `a statement piece in ${c1.n}`;
+    notes.push('One statement piece gives the look a clear focal point.');
+  } else if (role !== 'safe') {
+    if (a.standout === 'blend') notes.push('Quiet accessories keep the look understated.');
+    if (a.standout === 'stand') {
+      acc = `a statement piece in ${c3.n}`;
+      notes.push('One statement piece gives the look a clear focal point.');
+    }
+  }
+
+  notes.push(time === 'evening' ? 'Evening light suits deeper colours and richer texture.' : 'Daylight shows lighter tones at their best.');
+  if (a.owned) notes.push(`Built around what you already own: ${a.owned}.`);
+  notes.unshift(ev.note);
+  notes.unshift(`Matches a ${L.name.toLowerCase()} dress code.`);
+
+  const titles = {
+    safe:  {tag:'Safest bet', title:'The reliable pick', blurb:'Classic and easy to get right.'},
+    sig:   {tag:'Your style', title:'Built from your vibe', blurb:`${VIBES[vibeKey].label} look in your colours.`},
+    bold:  {tag:'Bold move', title:'Push it a little', blurb:'Same formula, with an accent colour and a statement piece.'}
+  };
+  const t = titles[role === 'sig' ? 'sig' : role];
+
+  return {
+    role,
+    tag: t.tag,
+    title: t.title,
+    blurb: t.blurb,
+    headline: `${cap(c1.n)}, ${c2.n} and ${c3.n}`,
+    swatches: [c1, c2, c3],
+    items: [
+      ['Top', cap(top)],
+      ['Bottom', cap(bottom)],
+      ['Shoes', cap(shoes)],
+      ['Layer', layer ? cap(layer) : 'None. Skip the layer.'],
+      ['Accessories', cap(acc)]
+    ],
+    notes
+  };
+}
+
+function eventLabel(a) {
+  if (a.event === 'other') return (a.other || '').trim() || 'your event';
+  return (EVENTS[a.event] || EVENTS.other).label;
+}
+
+function summaryChips(a) {
+  const lvl = resolveLevel(a);
+  const chips = [
+    ['Event', eventLabel(a)],
+    ['Dress code', LEVELS[lvl].name],
+    ['Setting', {indoor:'Indoors', outdoor:'Outdoors', mixed:'Both'}[a.setting || 'indoor']],
+    ['Weather', {hot:'Hot', mild:'Mild', cool:'Cool', cold:'Cold', rain:'Rainy'}[a.weather || 'mild']],
+    ['Vibe', VIBES[a.vibe || 'classic'].label]
+  ];
+  return chips.map(([k,v]) => `<li>${esc(k)}: <strong>${esc(v)}</strong></li>`).join('');
+}
+
+/* ---------- Rendering: results ---------- */
+
+function showResults() {
+  try { localStorage.setItem(KEY, JSON.stringify(answers)); } catch (e) { /* storage may be unavailable */ }
+  restartBtn.hidden = false;
+
+  const outfits = [buildOutfit(answers, 'safe'), buildOutfit(answers, 'sig'), buildOutfit(answers, 'bold')];
+
+  app.innerHTML = `
+    <section class="card" aria-live="polite">
+      <p class="step-count">Your outfits</p>
+      <h2 tabindex="-1" id="q">Three looks for ${esc(eventLabel(answers))}</h2>
+      <ul class="summary">${summaryChips(answers)}</ul>
+      <div class="results">
+        ${outfits.map((o, i) => `
+          <article class="outfit ${o.role === 'bold' ? 'bold' : ''}" id="outfit-${i}">
+            <span class="tag">${esc(o.tag)}</span>
+            <h3>${esc(o.title)}</h3>
+            <p class="blurb">${esc(o.blurb)} <strong>${esc(o.headline)}.</strong></p>
+            <ul class="items">
+              ${o.items.map(([k,v]) => `<li><span class="label">${esc(k)}</span><span>${esc(v)}</span></li>`).join('')}
+            </ul>
+            <div class="swatches" aria-label="Colours">
+              ${o.swatches.map(c => `<span class="sw"><i style="background:${c.h}"></i>${esc(c.n)}</span>`).join('')}
+            </div>
+            <ul class="notes">${o.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+            <div class="actions"><button type="button" class="copy" data-copy="${i}">Copy this outfit</button></div>
+          </article>`).join('')}
+      </div>
+      <div class="footer-actions">
+        <button type="button" class="ghost" data-action="edit">Change my last answer</button>
+        <button type="button" class="ghost" data-action="restart">Start over</button>
+      </div>
+    </section>`;
+
+  window.__outfits = outfits;
+  document.getElementById('q').focus();
+}
+
+function copyOutfit(i, btn) {
+  const o = window.__outfits[i];
+  const text = `${o.tag}: ${o.title}\n` + o.items.map(([k,v]) => `${k}: ${v}`).join('\n');
+  const done = () => { btn.textContent = 'Copied'; setTimeout(() => btn.textContent = 'Copy this outfit', 1600); };
+  const fail = () => { btn.textContent = 'Copy not available'; setTimeout(() => btn.textContent = 'Copy this outfit', 1600); };
+  try {
+    navigator.clipboard.writeText(text).then(done, fail);
+  } catch (e) { fail(); }
+}
+
+/* ---------- Events ---------- */
+
+app.addEventListener('click', e => {
+  const opt = e.target.closest('.opt');
+  if (opt) { answer(opt.dataset.value); return; }
+
+  const copy = e.target.closest('[data-copy]');
+  if (copy) { copyOutfit(+copy.dataset.copy, copy); return; }
+
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const action = btn.dataset.action;
+  if (action === 'back') goBack();
+  if (action === 'skip') answer('');
+  if (action === 'restart') startOver();
+  if (action === 'edit') { if (history.length) { current = history.pop(); render(); } }
+  if (action === 'last') {
+    try {
+      answers = JSON.parse(localStorage.getItem(KEY)) || {};
+      history = ORDER.filter(visible).slice(0, -1);
+      current = ORDER.filter(visible).slice(-1)[0];
+      showResults();
+    } catch (err) { startOver(); }
+  }
+});
+
+app.addEventListener('submit', e => {
+  if (e.target.id !== 'textForm') return;
+  e.preventDefault();
+  const value = document.getElementById('textIn').value.trim();
+  const step = STEPS[current];
+  const err = document.getElementById('textErr');
+  if (!value && !step.optional) {
+    err.textContent = 'Type a short answer to continue.';
+    err.hidden = false;
+    return;
+  }
+  if (current === 'other') answers.other = value;
+  answer(value);
+});
+
+restartBtn.addEventListener('click', startOver);
+
+render();
+</script>
+</body>
+</html>
